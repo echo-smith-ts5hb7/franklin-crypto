@@ -1,8 +1,7 @@
 use byteorder::{ByteOrder, LittleEndian};
-use pairing::{BitIterator, Field, PrimeField, SqrtField, PrimeFieldRepr, PrimeFieldDecodingError, LegendreSymbol};
-use pairing::LegendreSymbol::*;
-use pairing::{adc, sbb, mac_with_carry};
-
+use ff::{adc, sbb, mac_with_carry};
+use ff::{BitIterator, Field, PrimeField, SqrtField, PrimeFieldRepr, PrimeFieldDecodingError, LegendreSymbol};
+use ff::LegendreSymbol::*;
 use super::ToUniform;
 
 // s = 6554484396890773809930967563523245729705921265872317281365359162392183254199
@@ -573,6 +572,17 @@ impl ToUniform for Fs {
     fn to_uniform(digest: &[u8]) -> Self {
         assert_eq!(digest.len(), 64);
         let mut repr: [u64; 8] = [0; 8];
+        LittleEndian::read_u64_into(digest, &mut repr);
+        Self::one().mul_bits(BitIterator::new(repr))
+    }
+
+    /// Convert a little endian byte string into a uniform
+    /// field element. The number is reduced mod s. The caller
+    /// is responsible for ensuring the input is 32 bytes of
+    /// Random Oracle output.
+    fn to_uniform_32(digest: &[u8]) -> Self {
+        assert_eq!(digest.len(), 32);
+        let mut repr: [u64; 4] = [0; 4];
         LittleEndian::read_u64_into(digest, &mut repr);
         Self::one().mul_bits(BitIterator::new(repr))
     }

@@ -1,4 +1,4 @@
-use pairing::{
+use ff::{
     Field,
     SqrtField,
     PrimeField,
@@ -194,7 +194,8 @@ impl<E: JubjubEngine, Subgroup> Point<E, Subgroup> {
     {
         let (x, y) = self.into_xy();
 
-        assert_eq!(E::Fr::NUM_BITS, 255);
+        assert!(E::Fr::NUM_BITS <= 255);
+        // assert_eq!(E::Fr::NUM_BITS, 255);
 
         let x_repr = x.into_repr();
         let mut y_repr = y.into_repr();
