@@ -158,7 +158,6 @@ impl<E: Engine> PowerSBox<E> {
     }
 }
 
-
 enum RescueOpMode<E: RescueEngine> {
     AccumulatingToAbsorb(Vec<Num<E>>),
     SqueezedInto(Vec<LinearCombination<E>>)
@@ -379,6 +378,7 @@ mod test {
         Width4MainGateWithDNextEquation
     };
 
+    #[derive(Clone, Copy)]
     struct Width4WithCustomGates;
 
     impl<E: Engine> PlonkConstraintSystemParams<E> for Width4WithCustomGates {
@@ -428,7 +428,7 @@ mod test {
             ).unwrap();
 
             assert_eq!(res_0.get_value().unwrap(), expected[0]);
-            println!("Rescue stateful hash of {} elements taken {} constraints", input.len(), cs.n);
+            println!("Rescue stateful hash of {} elements taken {} constraints", input.len(), cs.n());
 
             let res_1 = rescue_gadget.squeeze_out_single(
                 &mut cs,
@@ -449,5 +449,64 @@ mod test {
 
             assert!(cs.is_satisfied());
         }
+    }
+
+    #[test]
+    fn test_rescue_hash_redshift_gadget() {
+        use crate::rescue::bn256::*;
+        use crate::bellman::plonk::better_better_cs::cs::{ConstraintSystem, Circuit};
+        use crate::bellman::{SynthesisError};
+
+        struct TestCircuit;
+
+        const DEPTH: usize = 32;
+
+        impl Circuit<Bn256> for TestCircuit {
+            fn synthesize<CS: ConstraintSystem<Bn256>>(&self, cs: &mut CS) -> Result<(), SynthesisError> {
+                let mut rng = XorShiftRng::from_seed([0x3dbe6259, 0x8d313d76, 0x3237db17, 0xe5bc0654]);
+                let params = Bn256RescueParams::new_checked_2_into_1();
+                let input: Vec<Fr> = (0..(params.rate())).map(|_| rng.gen()).collect();
+
+                for _ in 0..DEPTH {
+                    let input_words: Vec<AllocatedNum<Bn256>> = input.iter().enumerate().map(|(i, b)| {
+                        AllocatedNum::alloc(
+                            cs,
+                            || {
+                                Ok(*b)
+                            }).unwrap()
+                    }).collect();
+        
+                    let mut rescue_gadget = StatefulRescueGadget::<Bn256>::new(
+                        &params
+                    );
+        
+                    rescue_gadget.absorb(
+                        cs,
+                        &input_words, 
+                        &params
+                    )?;
+        
+                    let res_0 = rescue_gadget.squeeze_out_single(
+                        cs,
+                        &params
+                    )?;
+
+                    let res_1 = rescue_gadget.squeeze_out_single(
+                        cs,
+                        &params
+                    )?;
+                }
+
+                Ok(())
+            }
+        }
+
+        use crate::bellman::plonk::better_better_cs::cs::prove_with_rescue_bn256;
+
+        let _ = prove_with_rescue_bn256::<
+            Width4WithCustomGates,
+            Width4MainGateWithDNextEquation,
+            _
+        >(&TestCircuit).unwrap();
     }
 }
